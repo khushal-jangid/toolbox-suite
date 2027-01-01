@@ -1,0 +1,10 @@
+{
+  "latestVersion": "1.1.0",
+  "versionCode": 2,
+  "apkUrl": "https://github.com/khushal-jangid/toolbox-suite/releases/latest",
+  "forceUpdate": false,
+  "releaseNotes": "In-app update checker, live remote catalog sync (no reinstall needed for new tools), and cleaner external browser opening.",
+  "announcement": "",
+  "maintenanceEnabled": false,
+  "maintenanceMessage": "ToolBox Suite is under quick maintenance. Please check back shortly."
+}

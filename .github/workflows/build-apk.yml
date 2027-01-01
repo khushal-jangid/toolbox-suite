@@ -3,7 +3,11 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -21,7 +25,7 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      - name: Build Web Assets
+      - name: Build Web Assets & Remote Catalog
         run: npm run build
 
       - name: Sync Capacitor Android
@@ -33,14 +37,37 @@ jobs:
           distribution: "zulu"
           java-version: "21"
 
-      - name: Build Android APK
+      - name: Build Android APK (Signed Release if keystore secret set, else Debug)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            export KEYSTORE_PATH="$PWD/app/release.keystore"
+            ./gradlew assembleRelease --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk ../ToolBox-Suite.apk
+            echo "APK_TYPE=release" >> $GITHUB_ENV
+          else
+            ./gradlew assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../ToolBox-Suite.apk
+            echo "APK_TYPE=debug" >> $GITHUB_ENV
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ToolBox-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ToolBox-Suite-APK
+          path: ToolBox-Suite.apk
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ToolBox-Suite.apk
+          generate_release_notes: true
+          make_latest: true

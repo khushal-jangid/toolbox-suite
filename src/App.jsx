@@ -7,6 +7,7 @@ import {
   Code2,
   Copy,
   Database,
+  Download,
   FileText,
   Film,
   FolderArchive,
@@ -15,9 +16,11 @@ import {
   Image,
   LayoutGrid,
   List,
+  Megaphone,
   Menu,
   Moon,
   Palette,
+  RefreshCw,
   Search,
   Share2,
   ShieldCheck,
@@ -29,6 +32,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from './data/categories';
 import { TOOLS_REGISTRY } from './data/toolsRegistry';
+import { APP_VERSION, APP_VERSION_CODE, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
 
 const ICON_MAP = {
   Code2,
@@ -108,6 +112,28 @@ export default function App() {
   const [cmdQuery, setCmdQuery] = useState('');
   const [copiedSlug, setCopiedSlug] = useState(null);
 
+  // Live OTA catalog state (offline-first from bundle, auto-updates from GitHub Pages catalog.json)
+  const [categories, setCategories] = useState(() => {
+    try {
+      const cached = JSON.parse(localStorage.getItem('toolbox_remote_categories'));
+      return Array.isArray(cached) && cached.length > 0 ? cached : CATEGORIES;
+    } catch {
+      return CATEGORIES;
+    }
+  });
+  const [tools, setTools] = useState(() => {
+    try {
+      const cached = JSON.parse(localStorage.getItem('toolbox_remote_tools'));
+      return Array.isArray(cached) && cached.length > 0 ? cached : TOOLS_REGISTRY;
+    } catch {
+      return TOOLS_REGISTRY;
+    }
+  });
+  const [remoteConfig, setRemoteConfig] = useState(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
+
   const [theme, setTheme] = useState(() => localStorage.getItem('toolbox_theme') || 'dark');
   const [favorites, setFavorites] = useState(() => {
     try {
@@ -127,7 +153,51 @@ export default function App() {
   });
 
   const cmdInputRef = useRef(null);
-  const toolBySlug = useMemo(() => new Map(TOOLS_REGISTRY.map((t) => [t.slug, t])), []);
+  const toolBySlug = useMemo(() => new Map(tools.map((t) => [t.slug, t])), [tools]);
+
+  const checkRemoteUpdates = async (manual = false) => {
+    setSyncing(true);
+    if (manual) setSyncMsg('Checking...');
+    try {
+      const [cfgRes, catRes] = await Promise.all([
+        fetch(`${REMOTE_CONFIG_URL}?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
+        fetch(`${REMOTE_CATALOG_URL}?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
+      ]);
+
+      let hasNewApk = false;
+      if (cfgRes && cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        setRemoteConfig(cfg);
+        hasNewApk = Number(cfg?.versionCode || 0) > APP_VERSION_CODE;
+      }
+      if (catRes && catRes.ok) {
+        const catData = await catRes.json();
+        if (Array.isArray(catData?.categories) && catData.categories.length > 0) {
+          setCategories(catData.categories);
+          localStorage.setItem('toolbox_remote_categories', JSON.stringify(catData.categories));
+        }
+        if (Array.isArray(catData?.tools) && catData.tools.length > 0) {
+          setTools(catData.tools);
+          localStorage.setItem('toolbox_remote_tools', JSON.stringify(catData.tools));
+        }
+      }
+      if (manual) {
+        setSyncMsg(hasNewApk ? 'New APK update available!' : `Up to date (v${APP_VERSION})`);
+        setTimeout(() => setSyncMsg(''), 3500);
+      }
+    } catch {
+      if (manual) {
+        setSyncMsg('Offline — using saved data');
+        setTimeout(() => setSyncMsg(''), 3000);
+      }
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    checkRemoteUpdates(false);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -189,13 +259,13 @@ export default function App() {
     }
   };
 
-  const activeCategory = CATEGORIES.find((c) => c.id === view);
+  const activeCategory = categories.find((c) => c.id === view);
   const accent = activeCategory ? CAT_ACCENT[activeCategory.id] : null;
 
   const categoryAllTools = useMemo(() => {
     if (!activeCategory) return [];
-    return TOOLS_REGISTRY.filter((t) => t.categories.includes(activeCategory.id));
-  }, [activeCategory]);
+    return tools.filter((t) => t.categories.includes(activeCategory.id));
+  }, [activeCategory, tools]);
 
   const categoryFeatured = useMemo(() => {
     if (!activeCategory) return [];
@@ -218,7 +288,7 @@ export default function App() {
 
   const visibleTools = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = TOOLS_REGISTRY;
+    let list = tools;
     if (view === 'saved') list = list.filter((t) => favorites.includes(t.slug));
     else if (view === 'recent') list = recent.map((s) => toolBySlug.get(s)).filter(Boolean);
     else if (activeCategory) list = categoryAllTools;
@@ -229,21 +299,24 @@ export default function App() {
       );
     }
     return list;
-  }, [view, activeCategory, categoryAllTools, search, favorites, recent, toolBySlug]);
+  }, [view, activeCategory, categoryAllTools, search, favorites, recent, toolBySlug, tools]);
 
   const recentTools = useMemo(() => recent.slice(0, 6).map((s) => toolBySlug.get(s)).filter(Boolean), [recent, toolBySlug]);
   const homeFeatured = useMemo(() => {
     const hits = HOME_FEATURED_SLUGS.map((s) => toolBySlug.get(s)).filter(Boolean);
-    return hits.length >= 3 ? hits : TOOLS_REGISTRY.slice(0, 6);
-  }, [toolBySlug]);
+    return hits.length >= 3 ? hits : tools.slice(0, 6);
+  }, [toolBySlug, tools]);
 
   const cmdResults = useMemo(() => {
     const q = cmdQuery.trim().toLowerCase();
     if (!q) return homeFeatured;
-    return TOOLS_REGISTRY.filter((t) =>
+    return tools.filter((t) =>
       `${t.title} ${t.desc} ${t.slug} ${t.categories.join(' ')}`.toLowerCase().includes(q)
     ).slice(0, 20);
-  }, [cmdQuery, homeFeatured]);
+  }, [cmdQuery, homeFeatured, tools]);
+
+  const hasApkUpdate = Number(remoteConfig?.versionCode || 0) > APP_VERSION_CODE;
+  const isMaintenance = Boolean(remoteConfig?.maintenanceEnabled);
 
   const pageLabel =
     view === 'home'
@@ -258,7 +331,7 @@ export default function App() {
 
   const renderFeaturedCard = (tool, catId) => {
     const ac = CAT_ACCENT[catId || tool.categories[0]] || CAT_ACCENT.developer;
-    const CatIcon = ICON_MAP[CATEGORIES.find((c) => c.id === (catId || tool.categories[0]))?.icon] || Wrench;
+    const CatIcon = ICON_MAP[categories.find((c) => c.id === (catId || tool.categories[0]))?.icon] || Wrench;
     const isFav = favorites.includes(tool.slug);
     return (
       <div
@@ -327,7 +400,7 @@ export default function App() {
   const renderCompactCard = (tool, contextCat) => {
     const primaryCat = contextCat || tool.categories[0] || 'utilities';
     const ac = CAT_ACCENT[primaryCat] || CAT_ACCENT.utilities;
-    const CatIcon = ICON_MAP[CATEGORIES.find((c) => c.id === primaryCat)?.icon] || Wrench;
+    const CatIcon = ICON_MAP[categories.find((c) => c.id === primaryCat)?.icon] || Wrench;
     const isFav = favorites.includes(tool.slug);
     const isCopied = copiedSlug === tool.slug;
 
@@ -431,7 +504,7 @@ export default function App() {
         <div className="space-y-0.5">
           {[
             { id: 'home', label: 'Home', icon: Home },
-            { id: 'all', label: 'All tools', icon: LayoutGrid, count: TOOLS_REGISTRY.length },
+            { id: 'all', label: 'All tools', icon: LayoutGrid, count: tools.length },
             { id: 'recent', label: 'Recent', icon: Clock, count: recent.length || null },
             { id: 'saved', label: 'Favorites', icon: Heart, count: favorites.length || null },
           ].map((item) => {
@@ -460,7 +533,7 @@ export default function App() {
         <div>
           <div className="px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">Tools</div>
           <div className="space-y-0.5">
-            {CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const Icon = ICON_MAP[cat.icon] || Wrench;
               const active = view === cat.id;
               return (
@@ -483,16 +556,32 @@ export default function App() {
         </div>
       </nav>
 
-      <div className="p-3 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between shrink-0">
-        <span className="text-[11px] text-zinc-500 font-mono">{TOOLS_REGISTRY.length} links</span>
-        <button
-          type="button"
-          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-          className="h-7 px-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-        >
-          {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          {theme === 'dark' ? 'Light' : 'Dark'}
-        </button>
+      <div className="p-3 border-t border-zinc-200 dark:border-zinc-800/80 space-y-2 shrink-0">
+        {syncMsg && (
+          <div className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 px-1 truncate">
+            {syncMsg}
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => checkRemoteUpdates(true)}
+            disabled={syncing}
+            title="Check for app & catalog updates"
+            className="h-7 px-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-[11px] font-mono flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
+            v{APP_VERSION}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            className="h-7 px-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -550,18 +639,65 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-9">
-          {/* HOME VIEW */}
-          {view === 'home' && !search.trim() ? (
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+          {/* Remote Update Banner */}
+          {hasApkUpdate && (!updateDismissed || remoteConfig?.forceUpdate) && (
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Download className="w-4 h-4 text-indigo-500 mt-0.5 shrink-0" />
+                <div>
+                  <div className="text-sm font-bold text-zinc-900 dark:text-white">
+                    Update available — v{remoteConfig.latestVersion}
+                  </div>
+                  {remoteConfig.releaseNotes && (
+                    <div className="text-xs text-zinc-600 dark:text-zinc-300">{remoteConfig.releaseNotes}</div>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={remoteConfig.apkUrl || 'https://github.com/khushal-jangid/toolbox-suite/releases/latest'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  Download APK <ArrowUpRight className="w-3.5 h-3.5" />
+                </a>
+                {!remoteConfig.forceUpdate && (
+                  <button type="button" onClick={() => setUpdateDismissed(true)} className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer" aria-label="Dismiss update">
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Remote Announcement Banner */}
+          {remoteConfig?.announcement && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <Megaphone className="w-4 h-4 shrink-0" />
+              <span>{remoteConfig.announcement}</span>
+            </div>
+          )}
+
+          {/* Maintenance Mode Gate */}
+          {isMaintenance ? (
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d0d10] p-12 text-center space-y-2">
+              <h1 className="text-2xl font-bold">Under Maintenance</h1>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                {remoteConfig?.maintenanceMessage || 'Please check back shortly.'}
+              </p>
+            </div>
+          ) : view === 'home' && !search.trim() ? (
             <>
               <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d0d10] p-6 sm:p-8">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    {TOOLS_REGISTRY.length} free tools
+                    {tools.length} free tools
                   </span>
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                    12 categories
+                    {categories.length} categories
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Everything you need, neatly grouped.</h1>
@@ -603,11 +739,11 @@ export default function App() {
                 <div className="flex items-center justify-between mb-3.5">
                   <h2 className="text-base font-bold">Categories</h2>
                   <button type="button" onClick={() => selectView('all')} className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
-                    All {TOOLS_REGISTRY.length} tools →
+                    All {tools.length} tools →
                   </button>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {CATEGORIES.map((cat) => {
+                  {categories.map((cat) => {
                     const Icon = ICON_MAP[cat.icon] || Wrench;
                     const ac = CAT_ACCENT[cat.id];
                     return (
