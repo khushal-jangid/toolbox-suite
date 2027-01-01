@@ -24,6 +24,7 @@ import {
   Search,
   Share2,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Sun,
   Type,
@@ -32,7 +33,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from './data/categories';
 import { TOOLS_REGISTRY } from './data/toolsRegistry';
-import { APP_VERSION, APP_VERSION_CODE, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
+import { APP_VERSION, APP_VERSION_CODE, LATEST_APK_URL, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
 
 const ICON_MAP = {
   Code2,
@@ -317,6 +318,8 @@ export default function App() {
 
   const hasApkUpdate = Number(remoteConfig?.versionCode || 0) > APP_VERSION_CODE;
   const isMaintenance = Boolean(remoteConfig?.maintenanceEnabled);
+  const apkDownloadUrl = remoteConfig?.apkUrl || LATEST_APK_URL;
+  const isNativeApp = Boolean(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
 
   const pageLabel =
     view === 'home'
@@ -620,6 +623,18 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            {!isNativeApp && (
+              <a
+                href={apkDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-8 px-2.5 sm:px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Get App</span>
+                <span className="sm:hidden">APK</span>
+              </a>
+            )}
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
@@ -704,15 +719,28 @@ export default function App() {
                 <p className="text-sm sm:text-[15px] text-zinc-500 dark:text-zinc-400 mt-2 max-w-2xl">
                   Pick a category to explore Featured spotlights, Popular shortcuts, and the full tool directory.
                 </p>
-                <div className="mt-5 relative max-w-xl">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search PDF merge, regex tester, photo editor..."
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm outline-none focus:border-indigo-500"
-                  />
+                <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="relative flex-1 max-w-xl">
+                    <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search PDF merge, regex tester, photo editor..."
+                      className="w-full h-11 pl-10 pr-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  {!isNativeApp && (
+                    <a
+                      href={apkDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      Download Android App (v{remoteConfig?.latestVersion || APP_VERSION})
+                    </a>
+                  )}
                 </div>
               </section>
 
