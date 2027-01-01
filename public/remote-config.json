@@ -1,10 +1,10 @@
 {
-  "latestVersion": "1.3.0",
-  "versionCode": 4,
-  "apkUrl": "https://github.com/khushal-jangid/toolbox-suite/releases/download/v1.3.0/ToolBox-Suite.apk",
-  "releasePageUrl": "https://github.com/khushal-jangid/toolbox-suite/releases/tag/v1.3.0",
+  "latestVersion": "1.4.0",
+  "versionCode": 5,
+  "apkUrl": "https://github.com/khushal-jangid/toolbox-suite/releases/download/v1.4.0/ToolBox-Suite.apk",
+  "releasePageUrl": "https://github.com/khushal-jangid/toolbox-suite/releases/tag/v1.4.0",
   "forceUpdate": false,
-  "releaseNotes": "Fixed update button re-appearing after updating, added real native version check, and direct in-app APK download with live progress and auto-installer.",
+  "releaseNotes": "Added built-in offline Images to PDF tool with clean mobile layout, reorder, Page Setup, and native Save/Share (zero button overlap).",
   "announcement": "",
   "maintenanceEnabled": false,
   "maintenanceMessage": "ToolBox Suite is under quick maintenance. Please check back shortly."

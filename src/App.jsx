@@ -37,6 +37,9 @@ import {
 import { CATEGORIES } from './data/categories';
 import { TOOLS_REGISTRY } from './data/toolsRegistry';
 import { APP_VERSION, APP_VERSION_CODE, LATEST_APK_URL, LATEST_RELEASE_PAGE, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
+import ImageToPdfTool from './components/ImageToPdfTool';
+
+const BUILTIN_TOOLS = new Set(['images-to-pdf']);
 
 const ICON_MAP = {
   Code2,
@@ -438,10 +441,17 @@ export default function App() {
             ? 'Favorites'
             : view === 'settings'
               ? 'Settings'
-              : accent?.title || activeCategory?.name || 'Tools';
+              : view === 'tool-images-to-pdf'
+                ? 'Images to PDF'
+                : accent?.title || activeCategory?.name || 'Tools';
 
   const openToolInContext = (e, tool) => {
     recordRecent(tool.slug);
+    if (BUILTIN_TOOLS.has(tool.slug)) {
+      e.preventDefault();
+      selectView(`tool-${tool.slug}`);
+      return;
+    }
     if (isNativeApp) {
       e.preventDefault();
       window.location.href = tool.url;
@@ -569,7 +579,7 @@ export default function App() {
 
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
-              {tool.categories.slice(0, 2).join(' · ')}
+              {BUILTIN_TOOLS.has(tool.slug) ? 'built-in · offline' : tool.categories.slice(0, 2).join(' · ')}
             </span>
             <a
               href={tool.url}
@@ -750,15 +760,17 @@ export default function App() {
                 <span className="sm:hidden">APK</span>
               </a>
             )}
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="h-8 px-2.5 sm:px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-xs flex items-center gap-2 cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden sm:inline font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700">⌘K</kbd>
-            </button>
+            {view !== 'tool-images-to-pdf' && (
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                className="h-8 px-2.5 sm:px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 text-xs flex items-center gap-2 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Search</span>
+                <kbd className="hidden sm:inline font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700">⌘K</kbd>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => selectView('settings')}
@@ -830,7 +842,16 @@ export default function App() {
 
           {/* Maintenance Mode Gate */}
           {/* Maintenance Mode Gate */}
-          {isMaintenance ? (
+          {/* Built-in Native Offline Images to PDF Tool */}
+          {view === 'tool-images-to-pdf' ? (
+            <ImageToPdfTool
+              isNativeApp={isNativeApp}
+              onBack={() => {
+                if (window.__toolboxHandleBack && window.__toolboxHandleBack()) return;
+                selectView('pdf');
+              }}
+            />
+          ) : isMaintenance ? (
             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d0d10] p-12 text-center space-y-2">
               <h1 className="text-2xl font-bold">Under Maintenance</h1>
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
