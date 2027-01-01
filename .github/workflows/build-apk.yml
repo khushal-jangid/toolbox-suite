@@ -47,8 +47,11 @@ jobs:
           cd android
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > app/release.keystore
             export KEYSTORE_PATH="$PWD/app/release.keystore"
+            export KEYSTORE_PASSWORD="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n')"
+            export KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
+            export KEY_PASSWORD="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')"
             ./gradlew assembleRelease --stacktrace
             cp app/build/outputs/apk/release/app-release.apk ../ToolBox-Suite.apk
             echo "APK_TYPE=release" >> $GITHUB_ENV

@@ -143,6 +143,8 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState(() => localStorage.getItem('toolbox_last_sync') || '');
   const [viewHistory, setViewHistory] = useState([]);
   const [apkUpdateState, setApkUpdateState] = useState({ status: 'idle', percent: 0, message: '' });
+  const [pullDist, setPullDist] = useState(0);
+  const pullStartRef = useRef(null);
 
   const nativeBridge = typeof window !== 'undefined' ? window.ToolBoxNative : null;
   const installedVersionCode = useMemo(() => {
@@ -245,6 +247,39 @@ export default function App() {
   useEffect(() => {
     checkRemoteUpdates(false);
   }, []);
+
+  // Touch Pull-to-Refresh gesture (mobile friendly)
+  useEffect(() => {
+    const onTouchStart = (e) => {
+      if (window.scrollY <= 2 && !cmdOpen && !sidebarOpen && view !== 'tool-images-to-pdf') {
+        pullStartRef.current = e.touches[0].clientY;
+      } else {
+        pullStartRef.current = null;
+      }
+    };
+    const onTouchMove = (e) => {
+      if (pullStartRef.current === null) return;
+      const dy = e.touches[0].clientY - pullStartRef.current;
+      if (dy > 0 && window.scrollY <= 2) {
+        setPullDist(Math.min(88, Math.round(dy * 0.55)));
+      }
+    };
+    const onTouchEnd = () => {
+      if (pullStartRef.current !== null && pullDist >= 56 && !syncing) {
+        checkRemoteUpdates(true);
+      }
+      pullStartRef.current = null;
+      setPullDist(0);
+    };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [pullDist, syncing, cmdOpen, sidebarOpen, view]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -773,6 +808,16 @@ export default function App() {
             )}
             <button
               type="button"
+              disabled={syncing}
+              onClick={() => checkRemoteUpdates(true)}
+              aria-label="Refresh tools and check updates"
+              title="Refresh & check updates"
+              className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
               onClick={() => selectView('settings')}
               aria-label="Settings & Updates"
               className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-700 dark:text-zinc-300 cursor-pointer"
@@ -790,6 +835,23 @@ export default function App() {
         </header>
 
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+          {/* Pull-to-Refresh Indicator */}
+          {pullDist > 12 && (
+            <div className="flex justify-center -mt-3 -mb-3">
+              <div className="px-3 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-semibold inline-flex items-center gap-1.5 shadow-md">
+                <RefreshCw className={`w-3.5 h-3.5 ${pullDist >= 56 ? 'animate-spin' : ''}`} />
+                {pullDist >= 56 ? 'Release to refresh' : 'Pull to refresh'}
+              </div>
+            </div>
+          )}
+
+          {/* Global Sync / Refresh Toast */}
+          {syncMsg && view !== 'settings' && (
+            <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 text-xs font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap">
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              {syncMsg}
+            </div>
+          )}
           {/* Remote Update Banner (ONLY shown when remote versionCode > installed Android versionCode) */}
           {hasApkUpdate && (!updateDismissed || remoteConfig?.forceUpdate) && (
             <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 space-y-2.5">
