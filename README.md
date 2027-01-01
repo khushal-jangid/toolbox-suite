@@ -1,6 +1,6 @@
 # ToolBox Suite
 
-A clean, responsive directory of **552 free online tools** organized into **12 categories**, linking directly to [Jellykit.site](https://jellykit.site/) (by `@AbhinavXJ`).
+A clean, responsive directory of **552 free online tools** organized into **12 categories**.
 
 ## Categories (701 total listings across 552 unique tools)
 
@@ -30,4 +30,4 @@ npm run dev
 npm run build
 ```
 
-> Note: Tool links open externally on [jellykit.site](https://jellykit.site/). Previous local tool implementations remain available in Git history.
+> Note: Curated directory of external tool links — each link opens in a new tab.

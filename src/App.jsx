@@ -216,26 +216,20 @@ export default function App() {
                 All-in-One Tool Link Directory
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl">
-                Every tool organized cleanly by category. Click any tool card to open it directly on{' '}
-                <a
-                  href="https://jellykit.site/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
-                >
-                  jellykit.site
-                </a>
-                .
+                Every tool organized cleanly by category. Click any tool card to open it directly in a new tab.
               </p>
             </div>
-            <a
-              href="https://jellykit.site/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shrink-0 transition"
+            <button
+              type="button"
+              onClick={() => {
+                setActiveCategory('all');
+                setSearch('');
+                searchRef.current?.focus();
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shrink-0 transition cursor-pointer"
             >
-              Visit Jellykit <ExternalLink className="w-4 h-4" />
-            </a>
+              Browse All Tools <Search className="w-4 h-4" />
+            </button>
           </div>
         </section>
 
@@ -406,16 +400,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-5 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-        ToolBox Suite by Khushal Jangid · Curated link directory pointing to{' '}
-        <a
-          href="https://jellykit.site/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
-        >
-          jellykit.site
-        </a>{' '}
-        (by @AbhinavXJ). All tools open externally on Jellykit.
+        ToolBox Suite by Khushal Jangid · Curated external links directory — tools open in a new tab.
       </footer>
     </div>
   );
