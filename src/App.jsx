@@ -139,6 +139,41 @@ export default function App() {
   const [syncMsg, setSyncMsg] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState(() => localStorage.getItem('toolbox_last_sync') || '');
   const [viewHistory, setViewHistory] = useState([]);
+  const [apkUpdateState, setApkUpdateState] = useState({ status: 'idle', percent: 0, message: '' });
+
+  const nativeBridge = typeof window !== 'undefined' ? window.ToolBoxNative : null;
+  const installedVersionCode = useMemo(() => {
+    try {
+      const code = nativeBridge?.getVersionCode?.();
+      if (typeof code === 'number' && code > 0) return code;
+    } catch {
+      // ignore
+    }
+    return APP_VERSION_CODE;
+  }, [nativeBridge]);
+  const installedVersionName = useMemo(() => {
+    try {
+      const name = nativeBridge?.getVersionName?.();
+      if (typeof name === 'string' && name.trim()) return name.trim();
+    } catch {
+      // ignore
+    }
+    return APP_VERSION;
+  }, [nativeBridge]);
+
+  useEffect(() => {
+    window.__onApkUpdateProgress = (evt) => {
+      if (!evt || typeof evt !== 'object') return;
+      setApkUpdateState({
+        status: evt.status || 'idle',
+        percent: Number(evt.percent || 0),
+        message: evt.message || '',
+      });
+    };
+    return () => {
+      delete window.__onApkUpdateProgress;
+    };
+  }, []);
 
   const [theme, setTheme] = useState(() => localStorage.getItem('toolbox_theme') || 'dark');
   const [favorites, setFavorites] = useState(() => {
@@ -174,7 +209,7 @@ export default function App() {
       if (cfgRes && cfgRes.ok) {
         const cfg = await cfgRes.json();
         setRemoteConfig(cfg);
-        hasNewApk = Number(cfg?.versionCode || 0) > APP_VERSION_CODE;
+        hasNewApk = Number(cfg?.versionCode || 0) > installedVersionCode;
       }
       if (catRes && catRes.ok) {
         const catData = await catRes.json();
@@ -191,7 +226,7 @@ export default function App() {
         localStorage.setItem('toolbox_last_sync', stamp);
       }
       if (manual) {
-        setSyncMsg(hasNewApk ? 'New APK update available!' : `Up to date (v${APP_VERSION})`);
+        setSyncMsg(hasNewApk ? 'New update available!' : `You are on latest v${installedVersionName}`);
         setTimeout(() => setSyncMsg(''), 3500);
       }
     } catch {
@@ -377,11 +412,20 @@ export default function App() {
     ).slice(0, 20);
   }, [cmdQuery, homeFeatured, tools]);
 
-  const hasApkUpdate = Number(remoteConfig?.versionCode || 0) > APP_VERSION_CODE;
+  const hasApkUpdate = Number(remoteConfig?.versionCode || 0) > installedVersionCode;
   const isMaintenance = Boolean(remoteConfig?.maintenanceEnabled);
   const apkDownloadUrl = remoteConfig?.apkUrl || LATEST_APK_URL;
   const releasePageUrl = remoteConfig?.releasePageUrl || LATEST_RELEASE_PAGE;
-  const isNativeApp = Boolean(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
+  const isNativeApp = Boolean(typeof window !== 'undefined' && (window.ToolBoxNative || window.Capacitor?.isNativePlatform?.()));
+
+  const triggerInAppUpdate = () => {
+    if (window.ToolBoxNative?.downloadAndInstallApk) {
+      setApkUpdateState({ status: 'downloading', percent: 0, message: 'Starting download...' });
+      window.ToolBoxNative.downloadAndInstallApk(apkDownloadUrl, remoteConfig?.latestVersion || 'latest');
+    } else {
+      window.location.href = apkDownloadUrl;
+    }
+  };
 
   const pageLabel =
     view === 'home'
@@ -646,7 +690,7 @@ export default function App() {
             className="h-7 px-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 text-[11px] font-mono flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
-            v{APP_VERSION}
+            v{installedVersionName}
           </button>
           <button
             type="button"
@@ -734,35 +778,45 @@ export default function App() {
         </header>
 
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
-          {/* Remote Update Banner */}
+          {/* Remote Update Banner (ONLY shown when remote versionCode > installed Android versionCode) */}
           {hasApkUpdate && (!updateDismissed || remoteConfig?.forceUpdate) && (
-            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Download className="w-4 h-4 text-indigo-500 mt-0.5 shrink-0" />
-                <div>
-                  <div className="text-sm font-bold text-zinc-900 dark:text-white">
-                    Update available — v{remoteConfig.latestVersion}
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Download className="w-4 h-4 text-indigo-500 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Update available — v{remoteConfig.latestVersion}
+                    </div>
+                    <div className="text-xs text-zinc-600 dark:text-zinc-300">
+                      {apkUpdateState.message || remoteConfig.releaseNotes}
+                    </div>
                   </div>
-                  {remoteConfig.releaseNotes && (
-                    <div className="text-xs text-zinc-600 dark:text-zinc-300">{remoteConfig.releaseNotes}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={apkUpdateState.status === 'downloading'}
+                    onClick={triggerInAppUpdate}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {apkUpdateState.status === 'downloading'
+                      ? `${apkUpdateState.percent}%`
+                      : 'Update Now'}
+                  </button>
+                  {!remoteConfig.forceUpdate && apkUpdateState.status !== 'downloading' && (
+                    <button type="button" onClick={() => setUpdateDismissed(true)} className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer" aria-label="Dismiss update">
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href={remoteConfig.apkUrl || 'https://github.com/khushal-jangid/toolbox-suite/releases/latest'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  Download APK <ArrowUpRight className="w-3.5 h-3.5" />
-                </a>
-                {!remoteConfig.forceUpdate && (
-                  <button type="button" onClick={() => setUpdateDismissed(true)} className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer" aria-label="Dismiss update">
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+              {apkUpdateState.status === 'downloading' && (
+                <div className="h-1.5 w-full rounded-full bg-indigo-500/20 overflow-hidden">
+                  <div className="h-full bg-indigo-600 transition-all duration-150" style={{ width: `${apkUpdateState.percent}%` }} />
+                </div>
+              )}
             </div>
           )}
 
@@ -798,9 +852,9 @@ export default function App() {
                   <div>
                     <div className="text-xs font-mono uppercase tracking-wider text-zinc-400">Android App Version</div>
                     <div className="text-2xl font-extrabold mt-0.5 flex items-center gap-2.5 flex-wrap">
-                      <span>v{APP_VERSION}</span>
+                      <span>v{installedVersionName}</span>
                       <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-                        Build {APP_VERSION_CODE}
+                        Build {installedVersionCode}
                       </span>
                     </div>
                   </div>
@@ -809,6 +863,24 @@ export default function App() {
                     {hasApkUpdate ? `Update v${remoteConfig.latestVersion} available` : 'Up to date'}
                   </span>
                 </div>
+
+                {apkUpdateState.status === 'downloading' && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                      <span>{apkUpdateState.message || 'Downloading update...'}</span>
+                      <span className="font-mono">{apkUpdateState.percent}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                      <div className="h-full bg-indigo-600 transition-all duration-150" style={{ width: `${apkUpdateState.percent}%` }} />
+                    </div>
+                  </div>
+                )}
+
+                {apkUpdateState.message && apkUpdateState.status !== 'downloading' && (
+                  <div className={`text-xs font-medium ${apkUpdateState.status === 'error' ? 'text-rose-500' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                    {apkUpdateState.message}
+                  </div>
+                )}
 
                 {remoteConfig?.releaseNotes && (
                   <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-3.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300">
@@ -831,22 +903,42 @@ export default function App() {
                     <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
                     Check for Updates
                   </button>
-                  <a
-                    href={apkDownloadUrl}
-                    download="ToolBox-Suite.apk"
-                    className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download APK (v{remoteConfig?.latestVersion || APP_VERSION})
-                  </a>
-                  <a
-                    href={releasePageUrl}
-                    target={isNativeApp ? undefined : '_blank'}
-                    rel={isNativeApp ? undefined : 'noopener noreferrer'}
-                    className="h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 text-zinc-700 dark:text-zinc-200"
-                  >
-                    Release Page <ArrowUpRight className="w-3.5 h-3.5" />
-                  </a>
+
+                  {hasApkUpdate && (
+                    <button
+                      type="button"
+                      disabled={apkUpdateState.status === 'downloading'}
+                      onClick={triggerInAppUpdate}
+                      className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      {apkUpdateState.status === 'downloading'
+                        ? `Downloading ${apkUpdateState.percent}%...`
+                        : `Update Now (v${remoteConfig.latestVersion})`}
+                    </button>
+                  )}
+
+                  {!isNativeApp && !hasApkUpdate && (
+                    <a
+                      href={apkDownloadUrl}
+                      download="ToolBox-Suite.apk"
+                      className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      Download APK (v{remoteConfig?.latestVersion || installedVersionName})
+                    </a>
+                  )}
+
+                  {!isNativeApp && (
+                    <a
+                      href={releasePageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 text-zinc-700 dark:text-zinc-200"
+                    >
+                      Release Page <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               </div>
 
