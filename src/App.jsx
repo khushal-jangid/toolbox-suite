@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from './data/categories';
 import { TOOLS_REGISTRY } from './data/toolsRegistry';
-import { APP_VERSION, APP_VERSION_CODE, LATEST_APK_URL, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
+import { APP_VERSION, APP_VERSION_CODE, LATEST_APK_URL, LATEST_RELEASE_PAGE, REMOTE_CATALOG_URL, REMOTE_CONFIG_URL } from './config/appInfo';
 
 const ICON_MAP = {
   Code2,
@@ -319,6 +319,7 @@ export default function App() {
   const hasApkUpdate = Number(remoteConfig?.versionCode || 0) > APP_VERSION_CODE;
   const isMaintenance = Boolean(remoteConfig?.maintenanceEnabled);
   const apkDownloadUrl = remoteConfig?.apkUrl || LATEST_APK_URL;
+  const releasePageUrl = remoteConfig?.releasePageUrl || LATEST_RELEASE_PAGE;
   const isNativeApp = Boolean(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
 
   const pageLabel =
@@ -626,8 +627,7 @@ export default function App() {
             {!isNativeApp && (
               <a
                 href={apkDownloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                download="ToolBox-Suite.apk"
                 className="h-8 px-2.5 sm:px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0"
               >
                 <Smartphone className="w-3.5 h-3.5" />
@@ -731,15 +731,24 @@ export default function App() {
                     />
                   </div>
                   {!isNativeApp && (
-                    <a
-                      href={apkDownloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 transition"
-                    >
-                      <Download className="w-4 h-4" />
-                      Download Android App (v{remoteConfig?.latestVersion || APP_VERSION})
-                    </a>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                      <a
+                        href={apkDownloadUrl}
+                        download="ToolBox-Suite.apk"
+                        className="h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition"
+                      >
+                        <Download className="w-4 h-4" />
+                        Download APK (v{remoteConfig?.latestVersion || APP_VERSION})
+                      </a>
+                      <a
+                        href={releasePageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-11 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
+                      >
+                        Release Page <ArrowUpRight className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
                   )}
                 </div>
               </section>
