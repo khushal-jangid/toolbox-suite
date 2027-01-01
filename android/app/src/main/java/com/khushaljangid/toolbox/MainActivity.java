@@ -18,6 +18,10 @@ import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import android.view.View;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.File;
@@ -227,7 +231,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         if (pendingApkFile != null && pendingApkFile.exists()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -241,11 +245,27 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         try {
+            // Respect Android status bar, cutout/notch, and bottom navigation bar insets
+            View rootView = findViewById(android.R.id.content);
+            if (rootView != null) {
+                rootView.setBackgroundColor(0xFF09090B);
+                ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                });
+            }
+        } catch (Exception ignored) {}
+
+        try {
             if (this.bridge != null && this.bridge.getWebView() != null) {
                 WebView webView = this.bridge.getWebView();
                 webView.getSettings().setDomStorageEnabled(true);
                 webView.getSettings().setJavaScriptEnabled(true);
                 webView.getSettings().setSupportMultipleWindows(false);
+                webView.getSettings().setTextZoom(100);
+                webView.getSettings().setUseWideViewPort(true);
+                webView.getSettings().setLoadWithOverviewMode(true);
                 webView.addJavascriptInterface(new ToolBoxNativeBridge(), "ToolBoxNative");
 
                 this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
